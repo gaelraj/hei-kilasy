@@ -1,6 +1,10 @@
 package hei.school;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Date;
+import java.sql.Timestamp;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 
@@ -32,10 +36,18 @@ public class CsvExport {
         for (Map<String, Object> row : rows) {
             String note = "";
             if (row.get("raw_points") != null) {
-                double n = ((BigDecimal) row.get("raw_points")).doubleValue()
-                        / ((BigDecimal) row.get("max_points")).doubleValue() * 20;
-                n = Math.floor(n * 10) / 10;
-                note = String.valueOf(n).replace('.', ',');
+                Date deadline = (Date) row.get("deadline");
+                Timestamp submittedAt = (Timestamp) row.get("submitted_at");
+                long lateDays = Math.max(0, ChronoUnit.DAYS.between(
+                        deadline.toLocalDate(), submittedAt.toLocalDateTime().toLocalDate()));
+                long penalizedDays = Math.min(lateDays, 5);
+                BigDecimal raw = (BigDecimal) row.get("raw_points");
+                BigDecimal max = (BigDecimal) row.get("max_points");
+                BigDecimal remainingPercent = BigDecimal.valueOf(100 - penalizedDays * 10);
+                BigDecimal grade = raw.multiply(new BigDecimal("20")).multiply(remainingPercent)
+                        .divide(max.multiply(new BigDecimal("100")), 1, RoundingMode.HALF_UP)
+                        .max(BigDecimal.ZERO);
+                note = grade.toPlainString().replace('.', ',');
             }
             csv.append(row.get("reference")).append(';')
                     .append(row.get("full_name")).append(';')
