@@ -107,3 +107,37 @@ Résultats attendus puis réellement obtenus :
 - Vérifications réalisées : `git diff --check` réussi ; `mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8081` a compilé les sources et démarré l’application ; appels curl ci-dessus vérifiés, email constaté dans Mailpit.
 - Difficultés rencontrées : le premier lancement Maven sous sandbox était bloqué par l’accès au verrou dans `~/.m2` ; le serveur déjà actif sur 8080 servait une ancienne version, donc la version modifiée a été lancée sur 8081.
 - Limites restantes : le cas de points bruts nuls n’a pas été testé par curl.
+
+# Journal IA — Kilasy — C2
+
+Outil utilisé : Codex dans IntelliJ IDEA
+
+## Changement : SMS simulé à la publication d’une note
+
+### Échange 1 — 14:10 (heure de Madagascar, début de l’implémentation)
+
+Demande :
+Ajouter un SMS simulé sans interrompre la publication de la note en cas d’échec SMS et permettre le remplacement du fournisseur sans modifier la notation.
+
+Proposition :
+Ajouter `SmsSender` et `LogSmsSender` dans `SubmissionController.java`. Appeler `SmsSender` après l’email avec la note finale et intercepter uniquement les exceptions de cet appel.
+
+Décision :
+Proposition acceptée explicitement (« j'accepte la proposition »). L’utilisateur a confirmé que C1 était déjà poussé.
+
+Pourquoi :
+La dépendance à l’interface permet de remplacer le simulateur. La note est déjà enregistrée quand le SMS est tenté. Le contrôleur traite un échec SMS séparément de la publication.
+
+Vérification :
+`mvn spring-boot:run` a démarré l’application sur le port 18082 avec un schéma PostgreSQL temporaire. Les appels suivants ont été effectués avec `curl`.
+
+- `PUT /submissions/2/grade` avec 16 points : note attendue de 14,4/20 après un jour de retard. La réponse et l’email visible dans Mailpit indiquent 14,4/20. Le log `[SMS]` affiche la même note et le numéro de Bob.
+- Après avoir retiré le numéro de Bob dans le schéma temporaire, `PUT /submissions/2/grade` avec 18 points : note attendue de 16,2/20 malgré l’exception SMS. Le log montre `IllegalArgumentException: Numéro de téléphone manquant`. La réponse du `PUT`, l’email dans Mailpit et `GET /submissions/2` indiquent 16,2/20. Le schéma temporaire a été supprimé après les essais.
+
+## Bilan C2
+
+- Fichiers modifiés : `SubmissionController.java`, `JOURNAL-IA.md`.
+- Changements effectués : ajout du SMS simulé et traitement séparé de son échec.
+- Vérifications réalisées : démarrage de l’application et essais manuels du cas normal et du cas d’échec.
+- Difficultés rencontrées : aucune pendant ces essais.
+- Limites restantes : l’envoi est simulé dans les logs.

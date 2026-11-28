@@ -9,11 +9,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,11 +27,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class SubmissionController {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(SubmissionController.class);
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private JavaMailSender mailSender;
+
+    @Autowired
+    private SmsSender smsSender;
 
     @PostMapping("/exercises/{id}/submissions")
     public ResponseEntity<?> submit(@PathVariable long id, @RequestBody Map<String, Object> body) {
@@ -160,6 +168,15 @@ public class SubmissionController {
         mailSender.send(message);
         System.out.println("Email de note envoyé à " + row.get("email"));
 
+        String phone = (String) row.get("phone");
+        String smsGrade = Double.toString(grade).replace('.', ',');
+        String sms = "Votre note pour « " + title + " » est disponible : " + smsGrade + "/20.";
+        try {
+            smsSender.send(phone, sms);
+        } catch (RuntimeException exception) {
+            LOGGER.warn("Échec de l’envoi du SMS pour la soumission {}", id, exception);
+        }
+
         Map<String, Object> result = new HashMap<>();
         result.put("id", id);
         result.put("rawPoints", points);
@@ -168,5 +185,23 @@ public class SubmissionController {
         result.put("late", late);
         result.put("feedback", feedback);
         return ResponseEntity.ok(result);
+    }
+}
+
+interface SmsSender {
+    void send(String phone, String message);
+}
+
+@Component
+class LogSmsSender implements SmsSender {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(LogSmsSender.class);
+
+    @Override
+    public void send(String phone, String message) {
+        if (phone == null || phone.isBlank()) {
+            throw new IllegalArgumentException("Numéro de téléphone manquant");
+        }
+        LOGGER.info("[SMS] {} : {}", phone, message);
     }
 }
