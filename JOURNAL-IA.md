@@ -141,3 +141,90 @@ Vérification :
 - Vérifications réalisées : démarrage de l’application et essais manuels du cas normal et du cas d’échec.
 - Difficultés rencontrées : aucune pendant ces essais.
 - Limites restantes : l’envoi est simulé dans les logs.
+
+# Journal IA — Kilasy — C3
+
+Outil utilisé : Codex dans IntelliJ IDEA
+
+## Changement : schéma et création des exercices minutés
+
+### Échange 1 — 16:04 (heure de Madagascar, début de l’implémentation)
+
+Demande :
+« on commence », après présentation du plan C3 qui débute par le schéma et la création des exercices.
+
+Proposition :
+Ajouter la durée facultative à `exercise`, autoriser une échéance absente quand une durée est définie et créer la table `exercise_start`. Adapter `Exercise` et les méthodes `create()`, `list()` et `get()` d’`ExerciseController`.
+
+Décision :
+L’utilisateur a demandé de commencer la première étape. Il a confirmé précédemment que C2 était poussé.
+
+Pourquoi :
+L’enseignant peut définir une échéance, une durée ou les deux. La table `exercise_start` pourra enregistrer le départ avant la soumission, avec une seule ligne par étudiant et par exercice.
+
+Vérification :
+`mvn spring-boot:run` a démarré l’application sur le port 18083 avec un schéma PostgreSQL temporaire. Les appels `curl` suivants ont été vérifiés.
+
+- `POST /exercises` a renvoyé `201` pour les trois configurations : échéance seule, durée seule de 30 minutes et échéance avec durée de 15 minutes.
+- `POST /exercises` a renvoyé `400` sans échéance ni durée, avec une durée de zéro, négative, fractionnaire ou textuelle, et avec une échéance au mauvais format.
+- `GET /exercises` a listé les trois exercices créés. `GET /exercises/7` a renvoyé une échéance nulle et une durée de 30 minutes. `GET /exercises/1` a conservé la forme existante pour un exercice sans durée.
+- Une requête PostgreSQL avec `to_regclass` a confirmé la création de `exercise_start`. Le schéma temporaire a été supprimé après les essais.
+
+### Échange 2 — 16:18 (heure de Madagascar, début de l’étape)
+
+Demande :
+« on continue au deuxième étape. »
+
+Proposition :
+Ajouter `POST /exercises/{id}/start` dans `ExerciseController.java`. Enregistrer le premier départ et renvoyer `startedAt` et `endsAt`. Les appels suivants relisent le départ existant.
+
+Décision :
+L’utilisateur a demandé de poursuivre avec l’étape de démarrage du chrono.
+
+Pourquoi :
+Chaque étudiant a son propre départ. La clé de `exercise_start` et `ON CONFLICT DO NOTHING` empêchent de réinitialiser le chrono en répétant l’appel.
+
+Vérification :
+Sur un schéma PostgreSQL temporaire, `POST /exercises/6/start` a renvoyé `200` pour deux étudiants. Un deuxième appel pour le premier étudiant a renvoyé les mêmes horodatages. Pour un exercice de deux minutes, `endsAt` était bien égal à `startedAt` plus deux minutes. PostgreSQL contenait exactement deux départs. Les appels ont aussi renvoyé `422` pour un exercice sans durée, `404` pour un exercice ou un étudiant inconnu, et `400` pour un identifiant étudiant absent ou fractionnaire. Le schéma temporaire a été supprimé.
+
+### Échange 3 — 16:31 (heure de Madagascar, début de l’étape)
+
+Demande :
+« on passe à l' étape 3 »
+
+Proposition :
+Dans `SubmissionController.submit()`, utiliser le départ propre à l’étudiant pour comparer l’heure de soumission à la fin du chrono avant d’insérer la soumission. Calculer le retard C1 séparément, seulement si une échéance existe.
+
+Décision :
+L’utilisateur a demandé de poursuivre avec le contrôle du chrono à la soumission.
+
+Pourquoi :
+Le chrono détermine si la soumission peut être enregistrée. L’échéance indique si la soumission acceptée est en retard au sens de C1.
+
+Vérification :
+Sur un schéma PostgreSQL temporaire, les appels `curl` à `POST /exercises/{id}/submissions` ont renvoyé `201` dans le temps et `422` avec un message distinct pour chacun des deux refus : départ absent ou temps imparti dépassé. Pour simuler le dépassement, le départ a été reculé de 31 minutes sur un exercice de 30 minutes. Une requête PostgreSQL a confirmé qu’aucune des soumissions refusées n’avait été enregistrée. Deux exercices sans durée ont renvoyé `201` sans appel à `/start`, avec `late=false` avant l’échéance et `late=true` après. Un exercice avec durée et échéance a aussi renvoyé `201` et `late=true` lorsque le chrono était respecté mais l’échéance passée. Le schéma temporaire a été supprimé.
+
+### Échange 4 — 16:43 (heure de Madagascar, début de l’étape)
+
+Demande :
+« l'étape trois est validé on passe à l'étape 4 »
+
+Proposition :
+Gérer les exercices sans échéance dans le détail, la notation, le relevé et le CSV. Dans le relevé, calculer `timeUsedSeconds` à partir du départ et de l’heure de soumission.
+
+Décision :
+L’utilisateur a validé l’étape 3 et demandé de poursuivre avec l’étape 4.
+
+Pourquoi :
+Une durée seule n’entraîne aucune pénalité C1. Lorsqu’une échéance existe, la pénalité reste applicable même si le chrono est respecté. Le temps utilisé est une information du relevé.
+
+Vérification :
+Sur un schéma PostgreSQL temporaire, deux soumissions minutées ont été envoyées et notées avec `curl`. La correction, le détail, le relevé, le CSV et les logs SMS ont indiqué `16,0/20` pour l’exercice sans échéance et `14,4/20` pour l’exercice avec un jour de retard et un chrono respecté. Le CSV a laissé la cellule d’échéance vide pour l’exercice sans échéance. Pour vérifier le calcul du temps, le départ a été ajusté dans le schéma de test à 12 min 30 s avant la soumission. Le relevé a affiché `750` secondes dans les deux cas et `null` pour un étudiant ayant démarré sans soumettre. Un exercice sans durée n’a pas affiché le champ. Le schéma temporaire a été supprimé.
+
+## Bilan C3
+
+- Fichiers modifiés : `schema.sql`, `Exercise.java`, `ExerciseController.java`, `SubmissionController.java`, `GradeReport.java`, `CsvExport.java`, `JOURNAL-IA.md`.
+- Changements effectués : durée facultative, démarrage du chrono par étudiant, contrôle à la soumission, adaptation de la notation et des affichages à une échéance facultative, et ajout du temps utilisé au relevé.
+- Vérifications réalisées : essais HTTP et PostgreSQL sur la création, le démarrage, les refus de soumission, la notation, le relevé et l’export CSV.
+- Difficultés rencontrées : aucune pendant les essais.
+- Limites restantes : la base de développement existante n’a pas été recréée. Les essais ont utilisé des schémas temporaires. Le commit et le push restent à faire.

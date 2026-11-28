@@ -7,6 +7,7 @@ import java.sql.Timestamp;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -35,10 +36,10 @@ public class CsvExport {
         csv.append("reference;etudiant;email;promotion;exercice;echeance;soumis_le;en_retard;note_sur_20\n");
         for (Map<String, Object> row : rows) {
             String note = "";
+            Date deadline = (Date) row.get("deadline");
             if (row.get("raw_points") != null) {
-                Date deadline = (Date) row.get("deadline");
                 Timestamp submittedAt = (Timestamp) row.get("submitted_at");
-                long lateDays = Math.max(0, ChronoUnit.DAYS.between(
+                long lateDays = deadline == null ? 0 : Math.max(0, ChronoUnit.DAYS.between(
                         deadline.toLocalDate(), submittedAt.toLocalDateTime().toLocalDate()));
                 long penalizedDays = Math.min(lateDays, 5);
                 BigDecimal raw = (BigDecimal) row.get("raw_points");
@@ -54,7 +55,7 @@ public class CsvExport {
                     .append(row.get("email")).append(';')
                     .append(row.get("cohort")).append(';')
                     .append(row.get("title")).append(';')
-                    .append(row.get("deadline")).append(';')
+                    .append(Objects.toString(deadline, "")).append(';')
                     .append(row.get("submitted_at")).append(';')
                     .append(Boolean.TRUE.equals(row.get("late")) ? "oui" : "non").append(';')
                     .append(note).append('\n');
